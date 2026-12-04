@@ -2,8 +2,8 @@
 
 ## Git-Owned World Compilation (`LayoutSpec.luau` -> `build/World.rbxm`)
 
-1. Define geometry blocks, `SpawnLocation`, and `BenchmarkStations` in `src/shared/World/LayoutSpec.luau`.
-2. Run `lune run scripts/world/build_world.luau` to generate `build/World.rbxm`.
+1. Define `Blocks` (with optional `rotationDeg`, `shape`, `transparency`, `group`, `tags`, `attributes`), `Lights` (`PointLight`/`SpotLight`), `Meshes` (`MeshPart` + optional `collisionSize` box proxy), `Spawn`, and `BenchmarkStations` in `src/shared/World/LayoutSpec.luau`.
+2. Run `lune run scripts/world/build_world.luau` (powered by `scripts/world/world_compiler.luau`) to generate `build/World.rbxm`.
 3. `default.project.json` and `build.project.json` mount `build/World.rbxm` at `Workspace.World` and define `Lighting` + `Atmosphere` declaratively.
 4. `scripts/perf/audit_rbxl.luau` audits both `build/World.rbxm` and compiled `dist/*.rbxl` places offline before any cloud publish.
 

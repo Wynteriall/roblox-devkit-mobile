@@ -9,7 +9,7 @@ Build modular 3D environments, lighting, and assets at **$0** purely from Git, L
 
 ## 1. Declarative World & Lighting (Git-Owned)
 
-1. Declare static blockout geometry, spawn, and **Benchmark Stations** in `src/shared/World/LayoutSpec.luau`.
+1. Declare world geometry in `src/shared/World/LayoutSpec.luau`: `Blocks` (supports `rotationDeg`, `shape`: `Block`/`Ball`/`Cylinder`/`Wedge`/`CornerWedge`, `transparency`, `group`, `tags`, `attributes`), `Lights` (`PointLight`/`SpotLight`, default `shadows = false`), `Meshes` (`MeshPart` + optional invisible `collisionSize` box proxy), `Spawn`, and `BenchmarkStations`.
 2. Compile the world locally with `lune run scripts/world/build_world.luau` -> `build/World.rbxm` (automatically executed by `verify.sh`, `build-dev.sh`, and `build-release.sh` and embedded into `Workspace.World`).
 3. Configure `Lighting` and `Atmosphere` directly in `default.project.json` and `build.project.json` so dev and release places stay identical.
 4. See [pbr-asphalt-and-layout-specs.md](./references/pbr-asphalt-and-layout-specs.md) for lighting, `MaterialVariant`, and Asphalt rules.

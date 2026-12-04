@@ -8,14 +8,56 @@ export type Vec3Spec = {
 	z: number,
 }
 
+export type BlockShape = "Block" | "Ball" | "Cylinder" | "Wedge" | "CornerWedge"
+
 export type BlockSpec = {
 	name: string,
 	position: Vec3Spec,
 	size: Vec3Spec,
 	colorRgb: { number },
 	material: string,
+	rotationDeg: Vec3Spec?,
+	shape: BlockShape?,
+	transparency: number?,
+	reflectance: number?,
 	canCollide: boolean?,
 	castShadow: boolean?,
+	canQuery: boolean?,
+	canTouch: boolean?,
+	group: string?,
+	tags: { string }?,
+	attributes: { [string]: any }?,
+}
+
+export type LightKind = "PointLight" | "SpotLight"
+
+export type LightSpec = {
+	name: string,
+	position: Vec3Spec,
+	kind: LightKind,
+	colorRgb: { number },
+	brightness: number,
+	range: number,
+	shadows: boolean?,
+	angle: number?,
+	face: string?,
+	group: string?,
+}
+
+export type MeshSpec = {
+	name: string,
+	meshId: string,
+	textureId: string?,
+	position: Vec3Spec,
+	rotationDeg: Vec3Spec?,
+	size: Vec3Spec,
+	colorRgb: { number }?,
+	material: string?,
+	collisionSize: Vec3Spec?,
+	castShadow: boolean?,
+	group: string?,
+	tags: { string }?,
+	attributes: { [string]: any }?,
 }
 
 export type StationSpec = {
@@ -26,13 +68,27 @@ export type StationSpec = {
 	sweepDeg: number,
 }
 
+export type SpawnSpec = {
+	position: Vec3Spec,
+	size: Vec3Spec,
+	colorRgb: { number },
+}
+
+export type WorldSpec = {
+	Spawn: SpawnSpec,
+	Blocks: { BlockSpec },
+	Lights: { LightSpec }?,
+	Meshes: { MeshSpec }?,
+	BenchmarkStations: { StationSpec },
+}
+
 local LayoutSpec = {}
 
 LayoutSpec.Spawn = {
 	position = { x = 0, y = 1.5, z = 0 },
 	size = { x = 8, y = 1, z = 8 },
 	colorRgb = { 82, 146, 224 },
-}
+} :: SpawnSpec
 
 LayoutSpec.Blocks = {
 	{
@@ -45,6 +101,10 @@ LayoutSpec.Blocks = {
 		castShadow = false,
 	},
 } :: { BlockSpec }
+
+LayoutSpec.Lights = {} :: { LightSpec }
+
+LayoutSpec.Meshes = {} :: { MeshSpec }
 
 LayoutSpec.BenchmarkStations = {
 	{

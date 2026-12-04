@@ -13,6 +13,8 @@ Store the key in Antigravity's secure credential store (or GitHub Actions reposi
 
 ## Commands
 
+- **Day-0 Preflight Check (Read-Only, Zero Quota)**:
+  `node scripts/cloud/open-cloud.mjs doctor` (or add `--dry-run` for offline config/CLI verification)
 - **Publish Private Test Build (keeps Mobile Dev HUD)**:
   `node scripts/cloud/open-cloud.mjs publish --target test`
 - **Publish Production Build (stripped `release.rbxl` — ask user first)**:

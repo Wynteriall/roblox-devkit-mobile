@@ -42,8 +42,8 @@ if [[ -n "$PS1_FOUND" ]]; then
   add_failure "[no-ps1] Found Windows .ps1 files in mobile repo: $PS1_FOUND"
 fi
 
-# 3. Bash syntax check on all *.sh scripts
-CHECK_COUNT=$((CHECK_COUNT + 1))
+# 3. Bash syntax check on all *.sh scripts + setup-cloud-env.sh parity check
+CHECK_COUNT=$((CHECK_COUNT + 2))
 while IFS= read -r sh_file; do
   [[ -z "$sh_file" ]] && continue
   if ! bash -n "$sh_file" 2>/tmp/check-repo-bash.err; then
@@ -51,6 +51,12 @@ while IFS= read -r sh_file; do
     add_failure "[bash-syntax] $rel: $(cat /tmp/check-repo-bash.err)"
   fi
 done < <(find "$REPO_ROOT" -not -path '*/.git/*' -not -path '*/Packages/*' -not -path '*/ServerPackages/*' -not -path '*/dist/*' -name '*.sh')
+
+if [[ ! -x "$REPO_ROOT/starter-kit/scripts/setup-cloud-env.sh" ]]; then
+  add_failure "[setup-parity] Missing executable starter-kit/scripts/setup-cloud-env.sh"
+elif ! cmp -s "$REPO_ROOT/scripts/setup-cloud-env.sh" "$REPO_ROOT/starter-kit/scripts/setup-cloud-env.sh"; then
+  add_failure "[setup-parity] starter-kit/scripts/setup-cloud-env.sh drifted from scripts/setup-cloud-env.sh"
+fi
 
 # 4. UTF-8 BOM, JSON validity, __DEV_BUILD__ guard, and unpinned raw.githubusercontent checks (Node)
 CHECK_COUNT=$((CHECK_COUNT + 4))

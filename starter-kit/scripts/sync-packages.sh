@@ -26,12 +26,22 @@ ROBLOX_STD_PATH="$PROJECT_ROOT/roblox.yml"
 
 export PATH="$HOME/.rokit/bin:$PATH"
 
-for cli in selene wally rojo wally-package-types lune; do
+MISSING_CLIS=()
+for cli in selene wally rojo wally-package-types lune stylua luau-lsp blink darklua; do
   if ! command -v "$cli" >/dev/null 2>&1; then
-    echo "FAIL [prereq]: Required CLI '$cli' not found on PATH. Run scripts/setup-cloud-env.sh." >&2
-    exit 1
+    MISSING_CLIS+=("$cli")
   fi
 done
+
+if [[ "${#MISSING_CLIS[@]}" -gt 0 ]]; then
+  if [[ -f "$SCRIPT_DIR/setup-cloud-env.sh" ]]; then
+    echo "Missing CLIs (${MISSING_CLIS[*]}) — bootstrapping via scripts/setup-cloud-env.sh..."
+    bash "$SCRIPT_DIR/setup-cloud-env.sh" --skip-githooks
+  else
+    echo "FAIL [prereq]: Required CLIs (${MISSING_CLIS[*]}) not found on PATH. Run scripts/setup-cloud-env.sh." >&2
+    exit 1
+  fi
+fi
 
 cd "$PROJECT_ROOT"
 mkdir -p "$TOOLS_DIR"

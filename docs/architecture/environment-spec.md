@@ -44,6 +44,7 @@ roblox-devkit-mobile/
 ## 2. Layer 1 — Cloud Connectors & Security Boundaries
 
 - **Roblox Open Cloud CLI (`starter-kit/scripts/cloud/open-cloud.mjs`)**: Zero-dependency Node 22 client using `ROBLOX_OPEN_CLOUD_API_KEY` (stored in Antigravity secure credentials / GitHub Actions secrets — never committed).
+  - `doctor`: Read-only preflight validating all 10 local CLIs, `roblox-cloud.json` IDs, `ROBLOX_OPEN_CLOUD_API_KEY`, and Open Cloud connectivity/scopes (`--dry-run` skips network calls).
   - `publish --target test`: Builds `dist/dev.rbxl` (Mobile Dev HUD enabled) and uploads to your Private Test Place (`POST /universes/v1/{universeId}/places/{placeId}/versions?versionType=Published`).
   - `publish --target prod`: Builds stripped `dist/release.rbxl` and requires explicit user approval (`safety-gate.mjs` `force_ask`).
   - `test-server`: Executes `scripts/cloud/smoke_test.luau` (or any custom test script) on Roblox's cloud servers via Open Cloud Luau Execution API.
@@ -57,7 +58,7 @@ roblox-devkit-mobile/
 
 ## 3. Layer 2 — Linux Cloud Toolchain (`scripts/setup-cloud-env.sh`)
 
-Pinned Rokit `v1.2.0` installs all 10 tools natively into `~/.rokit/bin` from `starter-kit/rokit.toml`:
+`scripts/setup-cloud-env.sh` (also bundled into every scaffolded MVP at `starter-kit/scripts/setup-cloud-env.sh` and auto-invoked by `scripts/sync-packages.sh`) downloads all 10 pinned tools in parallel from direct GitHub Release URLs into `~/.rokit/bin` (matching `starter-kit/rokit.toml`, bypassing `api.github.com` rate limits):
 
 `rojo@7.7.1`, `lune@0.11.1`, `selene@0.32.0`, `stylua@2.6.0`, `luau-lsp@1.70.1`, `wally@0.3.2`, `wally-package-types@1.7.0`, `blink@0.18.9`, `darklua@0.19.0`, `asphalt@2.0.2`.
 
@@ -68,7 +69,7 @@ Pass `--with-blender` only when an MVP needs headless Blender (`blender --backgr
 ## 4. Layer 3 — Mobile Cloud Devkit Plugin (`plugins/roblox-devkit/`)
 
 - **`rules/AGENTS.md`** (`<30` lines): Git-owned places, verify-before-deploy, cloud-test-then-phone-playtest, \$0 + mobile-first UI + external-action gate.
-- **`hooks.json` + `scripts/hooks/safety-gate.mjs`**: Narrow matcher `call_mcp_tool|run_command`; hard-denies `.mp4`/`.mov` video uploads and paid AI media calls; `force_ask` on `publish --target prod`, `upload-mesh`, `asphalt sync cloud`, and `git push --force`; passes `publish --target test` and `--dry-run` through cleanly.
+- **`hooks.json` + `scripts/hooks/safety-gate.mjs`**: Narrow matcher `call_mcp_tool|run_command`; hard-denies `.mp4`/`.mov` video uploads and paid AI media calls; `force_ask` on `publish --target prod`, `upload-mesh`, `asphalt sync cloud`, and `git push --force`; passes `doctor`, `publish --target test`, and `--dry-run` through cleanly.
 - **3 Core Skills** (`<100` lines each + `references/`): `roblox-dev-loop`, `roblox-world-build`, `roblox-perf-qa`.
 - **Core Subagent**: `agents/luau-implementer.md` (disk-only Luau/Lune worker running `bash scripts/verify.sh`).
 
@@ -78,8 +79,8 @@ Pass `--with-blender` only when an MVP needs headless Blender (`blender --backgr
 
 ### 5.1 Studio-Free World & Lighting Ownership
 
-- `src/shared/World/LayoutSpec.luau` declares static geometry, `SpawnLocation`, and `BenchmarkStations`.
-- `scripts/world/build_world.luau` compiles `LayoutSpec.luau` into `build/World.rbxm` via Lune.
+- `src/shared/World/LayoutSpec.luau` declares static geometry (`Blocks` with optional `rotationDeg`, `shape` (`Block`/`Ball`/`Cylinder`/`Wedge`/`CornerWedge`), `transparency`, `group`, `tags`, `attributes`), `Lights` (`PointLight`/`SpotLight`), `Meshes` (`MeshPart` + optional invisible box `collisionSize` proxy), `SpawnLocation`, and `BenchmarkStations`.
+- `scripts/world/build_world.luau` + `scripts/world/world_compiler.luau` compile `LayoutSpec.luau` into `build/World.rbxm` via Lune.
 - `default.project.json` and `build.project.json` mount `build/World.rbxm` into `Workspace.World` and configure `Lighting` + `Atmosphere` declaratively.
 - `scripts/perf/audit_rbxl.luau` audits `build/World.rbxm`, `dist/dev.rbxl`, and `dist/release.rbxl` offline before upload.
 

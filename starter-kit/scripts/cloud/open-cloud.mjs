@@ -3,6 +3,7 @@
  * Zero-dependency Roblox Open Cloud CLI for phone-first development.
  *
  * Subcommands:
+ *   doctor       Validate local CLIs, roblox-cloud.json IDs, API key, and Open Cloud reachability
  *   publish      Build & upload .rbxl to a Private Test Place or Public Release Place
  *   test-server  Execute a Luau smoke/integration test on Roblox cloud servers
  *   upload-mesh  Upload a headless Blender .glb/.fbx/.rbxm model and update Meshes.luau
@@ -18,6 +19,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,6 +31,7 @@ function printHelp() {
   console.log(`Usage: node scripts/cloud/open-cloud.mjs <command> [options]
 
 Commands:
+  doctor [--target test|prod] [--dry-run]
   publish [--target test|prod] [--skip-build] [--rbxl PATH] [--dry-run]
   test-server [SCRIPT_PATH] [--target test|prod] [--version N] [--timeout 60] [--dry-run]
   upload-mesh <FILE_PATH> --name <NAME> [--description TEXT] [--dry-run]
@@ -418,6 +421,180 @@ async function cmdQuotas(cfg, flags) {
   console.log(text);
 }
 
+function findCliOnPath(toolName) {
+  const rokitBin = path.join(os.homedir(), ".rokit", "bin");
+  const dirs = [rokitBin, ...(process.env.PATH || "").split(path.delimiter)].filter(Boolean);
+  for (const dir of dirs) {
+    const candidate = path.join(dir, toolName);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {
+      // keep searching
+    }
+  }
+  return null;
+}
+
+async function probeGet(url, apiKey) {
+  try {
+    const res = await fetch(url, { headers: { "x-api-key": apiKey } });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    return { status: res.status, ok: res.ok, text, json, networkError: null };
+  } catch (err) {
+    return { status: 0, ok: false, text: "", json: null, networkError: String(err && err.message ? err.message : err) };
+  }
+}
+
+async function cmdDoctor(cfg, flags) {
+  const target = String(flags.target || "test").toLowerCase();
+  if (target !== "test" && target !== "prod") {
+    console.error(`FAIL: --target must be 'test' or 'prod' (got '${target}')`);
+    process.exit(1);
+  }
+
+  const dryRun = Boolean(flags["dry-run"]);
+  const placeField = target === "prod" ? "prodPlaceId" : "testPlaceId";
+  const placeId = target === "prod" ? cfg.prodPlaceId : cfg.testPlaceId;
+
+  let failures = 0;
+  let warnings = 0;
+  const ok = (msg) => console.log(`[OK]   ${msg}`);
+  const warn = (msg) => {
+    warnings++;
+    console.log(`[WARN] ${msg}`);
+  };
+  const fail = (msg) => {
+    failures++;
+    console.error(`[FAIL] ${msg}`);
+  };
+
+  // 1. Local Linux CLI toolchain
+  const requiredTools = [
+    "rojo",
+    "lune",
+    "selene",
+    "stylua",
+    "luau-lsp",
+    "wally",
+    "wally-package-types",
+    "blink",
+    "darklua",
+    "asphalt",
+  ];
+  const missingTools = requiredTools.filter((t) => !findCliOnPath(t));
+  if (missingTools.length === 0) {
+    ok(`Toolchain: ${requiredTools.length}/${requiredTools.length} pinned CLIs found`);
+  } else {
+    fail(`Toolchain: missing ${missingTools.join(", ")} (run: bash scripts/setup-cloud-env.sh)`);
+  }
+
+  // 2. Non-secret IDs in roblox-cloud.json / env / flags
+  const missingIds = [];
+  if (!cfg.creatorId) missingIds.push("creatorId");
+  if (!cfg.universeId) missingIds.push("universeId");
+  if (!placeId) missingIds.push(placeField);
+
+  if (missingIds.length === 0) {
+    ok(`Config: ${cfg.creatorType}=${cfg.creatorId}, universe=${cfg.universeId}, ${placeField}=${placeId}`);
+  } else {
+    fail(
+      `Config: missing ${missingIds.join(", ")} in roblox-cloud.json (or pass --creator-id/--universe-id/--place-id)`
+    );
+  }
+
+  // 3. Open Cloud API key presence (never print key value)
+  const apiKey = (process.env.ROBLOX_OPEN_CLOUD_API_KEY || process.env.ASPHALT_API_KEY || "").trim();
+  if (apiKey) {
+    const keySource = process.env.ROBLOX_OPEN_CLOUD_API_KEY ? "ROBLOX_OPEN_CLOUD_API_KEY" : "ASPHALT_API_KEY";
+    ok(`API key: ${keySource} is set`);
+  } else if (dryRun) {
+    warn("API key: ROBLOX_OPEN_CLOUD_API_KEY not set (save in Antigravity credentials before live deploy)");
+  } else {
+    fail(
+      "API key: missing ROBLOX_OPEN_CLOUD_API_KEY (create on create.roblox.com -> Open Cloud -> API Keys with universe-places:write, universe.place.luau-execution-session:write+read, asset:read+write)"
+    );
+  }
+
+  // 4. Local artifacts readiness (informational)
+  const worldPath = path.join(PROJECT_ROOT, "build", "World.rbxm");
+  const rbxlPath = path.join(PROJECT_ROOT, "dist", target === "prod" ? "release.rbxl" : "dev.rbxl");
+  if (fs.existsSync(worldPath)) {
+    ok(`World artifact: build/World.rbxm (${fs.statSync(worldPath).size} bytes)`);
+  } else {
+    warn("World artifact: build/World.rbxm not built yet (run: bash scripts/verify.sh)");
+  }
+  if (fs.existsSync(rbxlPath)) {
+    ok(`Place build: ${path.relative(PROJECT_ROOT, rbxlPath)} (${fs.statSync(rbxlPath).size} bytes)`);
+  }
+
+  // 5. Read-only live Open Cloud probes (skipped on --dry-run)
+  const scope = cfg.creatorType === "group" ? `groups/${cfg.creatorId}` : `users/${cfg.creatorId}`;
+  const quotasUrl = `https://apis.roblox.com/cloud/v2/${scope}/asset-quotas?maxPageSize=5`;
+  const placeUrl = `https://apis.roblox.com/cloud/v2/universes/${cfg.universeId}/places/${placeId}`;
+
+  if (dryRun) {
+    console.log(`DRY-RUN doctor probes ->`);
+    console.log(`  GET ${quotasUrl}`);
+    console.log(`  GET ${placeUrl}`);
+  } else if (apiKey && missingIds.length === 0) {
+    const quotaProbe = await probeGet(quotasUrl, apiKey);
+    if (quotaProbe.networkError) {
+      fail(`Network: could not reach apis.roblox.com (${quotaProbe.networkError})`);
+    } else if (quotaProbe.ok) {
+      const count =
+        quotaProbe.json && Array.isArray(quotaProbe.json.assetQuotas) ? quotaProbe.json.assetQuotas.length : 0;
+      ok(`Open Cloud auth & creator verified (asset:read active, ${count} quota entries returned)`);
+    } else if (quotaProbe.status === 401) {
+      fail("Open Cloud API key rejected (HTTP 401 — check or rotate ROBLOX_OPEN_CLOUD_API_KEY)");
+    } else if (quotaProbe.status === 403) {
+      warn("Quota probe returned HTTP 403 (key lacks asset:read; add asset:read + asset:write for meshes/Asphalt)");
+    } else if (quotaProbe.status === 404) {
+      fail(`Creator ${cfg.creatorType}:${cfg.creatorId} not found (HTTP 404 — check creatorId/creatorType)`);
+    } else {
+      warn(`Quota probe returned HTTP ${quotaProbe.status}: ${quotaProbe.text.slice(0, 160)}`);
+    }
+
+    if (!quotaProbe.networkError && quotaProbe.status !== 401) {
+      const placeProbe = await probeGet(placeUrl, apiKey);
+      if (placeProbe.networkError) {
+        fail(`Network: place probe failed (${placeProbe.networkError})`);
+      } else if (placeProbe.ok) {
+        const name = placeProbe.json && placeProbe.json.displayName ? ` "${placeProbe.json.displayName}"` : "";
+        ok(`Target ${target} place verified (universe=${cfg.universeId}, place=${placeId}${name})`);
+      } else if (placeProbe.status === 401) {
+        fail("Open Cloud API key rejected on place probe (HTTP 401)");
+      } else if (placeProbe.status === 403) {
+        warn(
+          `Place read returned HTTP 403 (expected if key only has universe-places:write; test deploy with 'publish --target ${target}')`
+        );
+      } else if (placeProbe.status === 404) {
+        fail(`Universe ${cfg.universeId} or ${placeField} ${placeId} not found (HTTP 404 — check roblox-cloud.json)`);
+      } else {
+        warn(`Place probe returned HTTP ${placeProbe.status}: ${placeProbe.text.slice(0, 160)}`);
+      }
+    }
+  }
+
+  if (failures > 0) {
+    console.error(`FAIL: Open Cloud doctor found ${failures} issue(s) (${warnings} warning(s)).`);
+    process.exit(1);
+  }
+
+  if (dryRun) {
+    console.log(`PASS: Open Cloud doctor dry-run complete (${warnings} warning(s)).`);
+  } else {
+    console.log(`PASS: Open Cloud doctor ready (${warnings} warning(s)).`);
+    console.log(`Next: node scripts/cloud/open-cloud.mjs publish --target ${target}`);
+  }
+}
+
 async function main() {
   const { command, args, flags } = parseArgs(process.argv.slice(2));
   if (!command || flags.help) {
@@ -427,6 +604,9 @@ async function main() {
 
   const cfg = loadConfig(flags);
   switch (command) {
+    case "doctor":
+      await cmdDoctor(cfg, flags);
+      break;
     case "publish":
       await cmdPublish(cfg, flags);
       break;

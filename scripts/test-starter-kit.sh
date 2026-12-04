@@ -23,10 +23,16 @@ MVP_DIR="$TMP_ROOT/smoke-mvp"
 
 (
   cd "$MVP_DIR"
+  if [[ ! -x "scripts/setup-cloud-env.sh" ]]; then
+    echo "FAIL: Missing executable scripts/setup-cloud-env.sh in scaffolded MVP" >&2
+    exit 1
+  fi
+  bash scripts/setup-cloud-env.sh --skip-githooks >/dev/null
   bash scripts/build-dev.sh
   bash scripts/build-release.sh
   lune run scripts/perf/audit_rbxl.luau dist/dev.rbxl dist/release.rbxl
   node scripts/cloud/open-cloud.mjs --help >/dev/null
+  node scripts/cloud/open-cloud.mjs doctor --dry-run
 )
 
 # Verify dev.rbxl kept dev markers while release.rbxl stripped them (already checked in build-release.sh)
@@ -35,4 +41,4 @@ if [[ ! -f "$MVP_DIR/dist/dev.rbxl" || ! -f "$MVP_DIR/dist/release.rbxl" ]]; the
   exit 1
 fi
 
-echo "PASS: starter-kit end-to-end test green (new-mvp, sync, verify, build-dev, build-release, audit_rbxl)."
+echo "PASS: starter-kit end-to-end test green (new-mvp, bootstrap, sync, verify, doctor, build-dev, build-release, audit_rbxl)."

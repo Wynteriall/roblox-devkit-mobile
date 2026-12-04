@@ -96,16 +96,42 @@ install_tool() {
 }
 
 # Pinned release URLs matching starter-kit/rokit.toml (direct downloads bypass api.github.com 60/hr limit)
-install_tool "rojo" "https://github.com/rojo-rbx/rojo/releases/download/v7.7.1/rojo-7.7.1-linux-${A_RUST}.zip"
-install_tool "lune" "https://github.com/lune-org/lune/releases/download/v0.11.1/lune-0.11.1-linux-${A_RUST}.zip"
-install_tool "selene" "https://github.com/Kampfkarren/selene/releases/download/0.32.0/selene-0.32.0-linux.zip"
-install_tool "stylua" "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-${A_RUST}.zip"
-install_tool "luau-lsp" "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-linux-${A_LUAU}.zip"
-install_tool "wally" "https://github.com/UpliftGames/wally/releases/download/v0.3.2/wally-v0.3.2-linux.zip"
-install_tool "wally-package-types" "https://github.com/JohnnyMorganz/wally-package-types/releases/download/v1.7.0/wally-package-types-linux-${A_RUST}.zip"
-install_tool "blink" "https://github.com/1Axen/blink/releases/download/v0.18.9/blink-linux-${A_GO}.tar.xz"
-install_tool "darklua" "https://github.com/seaofvoices/darklua/releases/download/v0.19.0/darklua-linux-${A_RUST}.zip"
-install_tool "asphalt" "https://github.com/jackTabsCode/asphalt/releases/download/v2.0.2/asphalt-${A_RUST}-unknown-linux-gnu.tar.xz"
+TOOL_SPECS=(
+  "rojo|https://github.com/rojo-rbx/rojo/releases/download/v7.7.1/rojo-7.7.1-linux-${A_RUST}.zip"
+  "lune|https://github.com/lune-org/lune/releases/download/v0.11.1/lune-0.11.1-linux-${A_RUST}.zip"
+  "selene|https://github.com/Kampfkarren/selene/releases/download/0.32.0/selene-0.32.0-linux.zip"
+  "stylua|https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-${A_RUST}.zip"
+  "luau-lsp|https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-linux-${A_LUAU}.zip"
+  "wally|https://github.com/UpliftGames/wally/releases/download/v0.3.2/wally-v0.3.2-linux.zip"
+  "wally-package-types|https://github.com/JohnnyMorganz/wally-package-types/releases/download/v1.7.0/wally-package-types-linux-${A_RUST}.zip"
+  "blink|https://github.com/1Axen/blink/releases/download/v0.18.9/blink-linux-${A_GO}.tar.xz"
+  "darklua|https://github.com/seaofvoices/darklua/releases/download/v0.19.0/darklua-linux-${A_RUST}.zip"
+  "asphalt|https://github.com/jackTabsCode/asphalt/releases/download/v2.0.2/asphalt-${A_RUST}-unknown-linux-gnu.tar.xz"
+)
+
+INSTALL_PIDS=()
+INSTALL_NAMES=()
+for spec in "${TOOL_SPECS[@]}"; do
+  tool_name="${spec%%|*}"
+  tool_url="${spec#*|}"
+  if [[ ! -x "$BIN_DIR/$tool_name" ]]; then
+    install_tool "$tool_name" "$tool_url" &
+    INSTALL_PIDS+=("$!")
+    INSTALL_NAMES+=("$tool_name")
+  fi
+done
+
+INSTALL_FAILED=()
+for i in "${!INSTALL_PIDS[@]}"; do
+  if ! wait "${INSTALL_PIDS[$i]}"; then
+    INSTALL_FAILED+=("${INSTALL_NAMES[$i]}")
+  fi
+done
+
+if [[ "${#INSTALL_FAILED[@]}" -gt 0 ]]; then
+  echo "FAIL: Failed to install tools: ${INSTALL_FAILED[*]}" >&2
+  exit 1
+fi
 
 if [[ -f "$HOME/.bashrc" ]] && ! grep -q '\.rokit/bin' "$HOME/.bashrc"; then
   printf '\nexport PATH="$HOME/.rokit/bin:$PATH"\n' >> "$HOME/.bashrc"
@@ -121,7 +147,7 @@ if [[ "$WITH_BLENDER" -eq 1 ]]; then
   fi
 fi
 
-if [[ "$SKIP_GITHOOKS" -eq 0 ]] && [[ -d "$REPO_ROOT/.git" ]]; then
+if [[ "$SKIP_GITHOOKS" -eq 0 ]] && [[ -d "$REPO_ROOT/.git" && -d "$REPO_ROOT/.githooks" ]]; then
   git -C "$REPO_ROOT" config core.hooksPath .githooks
 fi
 

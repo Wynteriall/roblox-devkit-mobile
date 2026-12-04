@@ -330,6 +330,15 @@ if (!fs.existsSync(safetyGatePath)) {
   );
   assertGate("malformed stdin", "{bad-json", "ask");
   assertGate(
+    "open-cloud doctor ask",
+    {
+      hookEventName: "PreToolUse",
+      cwd: REPO_ROOT,
+      toolCall: { name: "run_command", args: { CommandLine: "node scripts/cloud/open-cloud.mjs doctor" } },
+    },
+    "ask"
+  );
+  assertGate(
     "open-cloud test publish ask",
     {
       hookEventName: "PreToolUse",
