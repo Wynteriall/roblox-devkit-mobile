@@ -5,12 +5,12 @@ local RunService = game:GetService("RunService")
 
 local ProfileStore = require("@serverpackages/ProfileStore")
 local Trove = require("@packages/Trove")
-local StudioBridge = require("@shared/Devkit/StudioBridge")
 
 export type DataStoreConfig = {
 	storeName: string,
 	template: { [string]: any },
-	useLiveInStudio: boolean?,
+	devStorePrefix: string?,
+	useMockInDev: boolean?,
 }
 
 local DataService = {}
@@ -25,18 +25,29 @@ local config: DataStoreConfig = {
 	template = {
 		Version = 1,
 	},
-	useLiveInStudio = false,
+	devStorePrefix = "Dev_",
+	useMockInDev = false,
 }
 
 local activeStore: any = nil
 local profilesByPlayer: { [Player]: any } = {}
 
+local function resolveStoreName(): string
+	if __DEV_BUILD__ ~= false then
+		local prefix = config.devStorePrefix
+		if type(prefix) == "string" and prefix ~= "" then
+			return prefix .. config.storeName
+		end
+	end
+	return config.storeName
+end
+
 local function getStore(): any
 	if activeStore then
 		return activeStore
 	end
-	local baseStore = ProfileStore.New(config.storeName, config.template)
-	if RunService:IsStudio() and not config.useLiveInStudio then
+	local baseStore = ProfileStore.New(resolveStoreName(), config.template)
+	if RunService:IsStudio() or (__DEV_BUILD__ ~= false and config.useMockInDev == true) then
 		usingMock = true
 		activeStore = baseStore.Mock
 	else
@@ -151,10 +162,6 @@ function DataService.Start(): ()
 	for _, player in ipairs(Players:GetPlayers()) do
 		task.spawn(loadPlayerProfile, player)
 	end
-end
-
-if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
-	return StudioBridge.expose("DataService", DataService)
 end
 
 return DataService

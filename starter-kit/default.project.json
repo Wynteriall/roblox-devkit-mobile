@@ -2,6 +2,36 @@
   "name": "roblox-mvp",
   "tree": {
     "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "FilteringEnabled": true
+      },
+      "World": {
+        "$path": "build/World.rbxm"
+      }
+    },
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Ambient": [0.22, 0.25, 0.31],
+        "Brightness": 2.2,
+        "ClockTime": 14.5,
+        "GlobalShadows": true,
+        "OutdoorAmbient": [0.45, 0.48, 0.54],
+        "PrioritizeLightingQuality": true,
+        "Technology": "Future"
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.28,
+          "Offset": 0.2,
+          "Glare": 0.1,
+          "Haze": 1.2
+        }
+      }
+    },
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"

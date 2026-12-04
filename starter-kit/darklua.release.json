@@ -2,7 +2,7 @@
   "rules": [
     {
       "rule": "inject_global_value",
-      "identifier": "__STUDIO_DEV__",
+      "identifier": "__DEV_BUILD__",
       "value": false
     },
     "compute_expression",

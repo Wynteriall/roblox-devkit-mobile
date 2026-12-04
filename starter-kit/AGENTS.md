@@ -1,5 +1,7 @@
-# Project Instructions
+# Project Instructions (Phone-First Cloud Workflow)
 
-- Run `powershell -ExecutionPolicy Bypass -File scripts/sync-packages.ps1` after changing `wally.toml`.
-- Run `powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1` to verify stripped release `.rbxl` builds.
+- Run `bash scripts/sync-packages.sh` after changing `wally.toml`.
+- Run `bash scripts/verify.sh` after every code or `LayoutSpec.luau` edit.
+- Run `node scripts/cloud/open-cloud.mjs publish --target test` to deploy a dev build (with Mobile Dev HUD) to your Private Test Place.
+- Run `bash scripts/build-release.sh` (or `publish --target prod` with approval) for stripped release builds.
 - Follow the linked `roblox-devkit` plugin rules, skills, and `CODING_STANDARDS.md`.

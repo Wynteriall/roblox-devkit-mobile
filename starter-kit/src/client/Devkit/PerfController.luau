@@ -1,16 +1,19 @@
 --!strict
+-- Phone-first Dev HUD & Benchmark Controller for Private Test Place playtesting.
+-- Stripped completely when Darklua injects __DEV_BUILD__ = false for release.rbxl.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 
 local Trove = require("@packages/Trove")
+local DevAccess = require("@shared/Devkit/DevAccess")
 local PerfBudget = require("@shared/Devkit/PerfBudget")
 local PerfMonitor = require("@shared/Devkit/PerfMonitor")
-local StudioBridge = require("@shared/Devkit/StudioBridge")
 local Theme = require("@shared/Devkit/Theme")
 
 export type ScopeSummary = {
@@ -71,7 +74,6 @@ export type BenchmarkOptions = {
 	qualityTier: PerfBudget.QualityTier?,
 }
 
-local HUD_GUI_NAME = "DevkitPerfHudGui"
 local SWEEP_RENDER_NAME = "DevkitPerfBenchmarkSweep"
 local HUD_RING_SIZE = 120
 
@@ -86,8 +88,9 @@ local isBenchmarkRunning = false
 local hudVisible = false
 local isWindowFocused = true
 local lastBenchmarkResult: BenchmarkRunResult? = nil
+local stationCycleIdx = 0
 
-local hudGui: ScreenGui? = nil
+local hudCard: Frame? = nil
 local hudTextLabel: TextLabel? = nil
 local hudStatusLabel: TextLabel? = nil
 local hudRing: { number } = {}
@@ -144,6 +147,13 @@ local function getLightingStyleName(): string
 	return "Unknown"
 end
 
+local function getDefaultQualityTier(): PerfBudget.QualityTier
+	if UserInputService.TouchEnabled then
+		return "Mobile"
+	end
+	return "HighPC"
+end
+
 local function getLightWorldPosition(light: Light): Vector3?
 	local parent = light.Parent
 	if not parent then
@@ -161,7 +171,7 @@ local function collectWorkspaceLights(): { PerfBudget.LightDescriptor }
 	local out: { PerfBudget.LightDescriptor } = {}
 	local localPlayer = Players.LocalPlayer
 	local localCharacter = if localPlayer then localPlayer.Character else nil
-	for _, desc in ipairs(workspace:GetDescendants()) do -- perf-ignore: Studio perf HUD cache
+	for _, desc in ipairs(workspace:GetDescendants()) do -- perf-ignore: dev perf HUD cache
 		if desc:IsA("PointLight") or desc:IsA("SurfaceLight") or desc:IsA("SpotLight") then
 			if localCharacter and desc:IsDescendantOf(localCharacter) then
 				continue
@@ -222,9 +232,7 @@ local function buildSummaryAndMarkdown(
 ): (string, string)
 	local lines: { string } = {}
 	local md: { string } = {}
-	local focusTag = if backgroundThrottled
-		then " | WARNING: STUDIO UNFOCUSED (15-17 FPS BG THROTTLE)"
-		else ""
+	local focusTag = if backgroundThrottled then " | WARNING: BACKGROUND THROTTLED" else ""
 
 	table.insert(
 		lines,
@@ -240,13 +248,6 @@ local function buildSummaryAndMarkdown(
 	)
 	table.insert(md, "# Live Performance Benchmark Report")
 	table.insert(md, "")
-	if backgroundThrottled then
-		table.insert(
-			md,
-			"> [!WARNING]\n> **Studio Background Throttle Detected**: Roblox Studio was unfocused (`~66.6 ms` cap while Render CPU stayed low). Re-run focused `F4 -> Run Bench` and check a real device before ship."
-		)
-		table.insert(md, "")
-	end
 	table.insert(
 		md,
 		string.format(
@@ -566,7 +567,7 @@ local function collectAllBenchmarkStations(): { PerfBudget.BenchmarkStationSpec 
 		table.insert(out, spec)
 		seenIds[spec.id] = true
 	end
-	for _, desc in ipairs(workspace:GetDescendants()) do -- perf-ignore: Studio benchmark scan
+	for _, desc in ipairs(workspace:GetDescendants()) do -- perf-ignore: dev benchmark scan
 		if
 			desc:IsA("BasePart")
 			and desc:GetAttribute(PerfBudget.BENCHMARK_STATION_ATTR) == true
@@ -614,14 +615,37 @@ local function collectAllBenchmarkStations(): { PerfBudget.BenchmarkStationSpec 
 	return out
 end
 
+local function toggleDevConsole(): ()
+	pcall(function()
+		local current = StarterGui:GetCore("DevConsoleVisible")
+		StarterGui:SetCore("DevConsoleVisible", not current)
+	end)
+end
+
+local function teleportNextStation(): ()
+	local stations = collectAllBenchmarkStations()
+	if #stations == 0 then
+		return
+	end
+	stationCycleIdx = (stationCycleIdx % #stations) + 1
+	local spec = stations[stationCycleIdx]
+	if perfRemote then
+		perfRemote:FireServer("TeleportStation", spec.id)
+	end
+	if hudStatusLabel then
+		hudStatusLabel.Text = "Station: " .. spec.title
+		hudStatusLabel.TextColor3 = Theme.Colors.Accent
+	end
+end
+
 function PerfController.registerHooks(hooks: TelemetryHooks): ()
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		registeredHooks = hooks
 	end
 end
 
 function PerfController.runBenchmark(options: BenchmarkOptions?): BenchmarkRunResult?
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		if isBenchmarkRunning then
 			warn("[PerfController] Benchmark is already running.")
 			return lastBenchmarkResult
@@ -638,7 +662,7 @@ function PerfController.runBenchmark(options: BenchmarkOptions?): BenchmarkRunRe
 		local activeTier: PerfBudget.QualityTier = if options and options.qualityTier
 			then options.qualityTier
 			elseif registeredHooks.getActiveTier then registeredHooks.getActiveTier()
-			else "HighPC"
+			else getDefaultQualityTier()
 
 		local allStations = collectAllBenchmarkStations()
 		local targetStations: { PerfBudget.BenchmarkStationSpec } = {}
@@ -699,7 +723,7 @@ function PerfController.runBenchmark(options: BenchmarkOptions?): BenchmarkRunRe
 		if not ok then
 			warn("[PerfController] Benchmark error: " .. tostring(resultOrErr))
 			if hudStatusLabel then
-				hudStatusLabel.Text = "Benchmark error (see Output)"
+				hudStatusLabel.Text = "Bench error (tap Console)"
 				hudStatusLabel.TextColor3 = Theme.Colors.Danger
 			end
 			return nil
@@ -711,7 +735,7 @@ function PerfController.runBenchmark(options: BenchmarkOptions?): BenchmarkRunRe
 
 		if hudStatusLabel then
 			hudStatusLabel.Text = string.format(
-				"Last Bench: [%s] (%d stations)",
+				"Bench: [%s] (%d stn) — see Console",
 				finalResult.overallVerdict,
 				#finalResult.stations
 			)
@@ -738,126 +762,207 @@ function PerfController.isHudVisible(): boolean
 	return hudVisible
 end
 
-local function buildHudGui(): ()
-	local localPlayer = Players.LocalPlayer
-	if not localPlayer then
-		return
-	end
-	local playerGui = localPlayer:WaitForChild("PlayerGui", 10)
-	if not playerGui then
-		return
-	end
-
-	local existing = playerGui:FindFirstChild(HUD_GUI_NAME)
-	if existing then
-		existing:Destroy()
-	end
-
-	local gui = Instance.new("ScreenGui")
-	gui.Name = HUD_GUI_NAME
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 19
-	gui.Enabled = false
-	gui.Parent = playerGui
-	controllerTrove:Add(gui)
-	hudGui = gui
-
-	local frame = Instance.new("Frame")
-	frame.Name = "PerfHudCard"
-	frame.Position = UDim2.fromOffset(14, 14)
-	frame.Size = UDim2.fromOffset(352, 200)
-	frame.BackgroundColor3 = Theme.Colors.Background
-	frame.BackgroundTransparency = 0.14
-	frame.BorderSizePixel = 0
-	frame.Parent = gui
+local function makeActionButton(
+	parent: Instance,
+	name: string,
+	label: string,
+	accentColor: Color3,
+	onTap: () -> ()
+): TextButton
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = UDim2.fromOffset(88, 36)
+	btn.BackgroundColor3 = accentColor
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = true
+	btn.Font = Theme.Typography.HeadingFont
+	btn.TextSize = 12
+	btn.TextColor3 = Theme.Colors.TextPrimary
+	btn.Text = label
+	btn.Parent = parent
 
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = Theme.Radii.Small
-	corner.Parent = frame
+	corner.Parent = btn
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Theme.Colors.Border
-	stroke.Thickness = 1.2
-	stroke.Parent = frame
+	controllerTrove:Connect(btn.Activated, onTap)
+	return btn
+end
 
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 8)
-	pad.PaddingBottom = UDim.new(0, 8)
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.PaddingRight = UDim.new(0, 10)
-	pad.Parent = frame
+local function buildHudGui(): ()
+	if __DEV_BUILD__ ~= false then
+		local localPlayer = Players.LocalPlayer
+		if not localPlayer or not DevAccess.isAuthorizedPlayer(localPlayer) then
+			return
+		end
+		local playerGui = localPlayer:WaitForChild("PlayerGui", 10)
+		if not playerGui then
+			return
+		end
 
-	local header = Instance.new("TextLabel")
-	header.Name = "Title"
-	header.Size = UDim2.new(1, -96, 0, 20)
-	header.BackgroundTransparency = 1
-	header.Font = Theme.Typography.HeadingFont
-	header.TextSize = 12
-	header.TextColor3 = Theme.Colors.Accent
-	header.TextXAlignment = Enum.TextXAlignment.Left
-	header.Text = "PERF MONITOR (STUDIO F4)"
-	header.Parent = frame
+		local guiName = "DevkitPerfHudGui"
+		local existing = playerGui:FindFirstChild(guiName)
+		if existing then
+			existing:Destroy()
+		end
 
-	local benchBtn = Instance.new("TextButton")
-	benchBtn.Name = "RunBenchButton"
-	benchBtn.AnchorPoint = Vector2.new(1, 0)
-	benchBtn.Position = UDim2.new(1, 0, 0, -2)
-	benchBtn.Size = UDim2.fromOffset(88, 24)
-	benchBtn.BackgroundColor3 = Theme.Colors.SurfaceHover
-	benchBtn.BorderSizePixel = 0
-	benchBtn.Font = Theme.Typography.HeadingFont
-	benchBtn.TextSize = 11
-	benchBtn.TextColor3 = Theme.Colors.TextPrimary
-	benchBtn.Text = "Run Bench"
-	benchBtn.Parent = frame
+		local gui = Instance.new("ScreenGui")
+		gui.Name = guiName
+		gui.ScreenInsets = Theme.Layout.SafeInsets
+		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = 19
+		gui.Enabled = true
+		gui.Parent = playerGui
+		controllerTrove:Add(gui)
 
-	local btnCorner = Instance.new("UICorner")
-	btnCorner.CornerRadius = Theme.Radii.Small
-	btnCorner.Parent = benchBtn
+		-- Compact thumb-friendly floating toggle pill (top-right safe area)
+		local toggleBtn = Instance.new("TextButton")
+		toggleBtn.Name = "DevkitMobileToggle"
+		toggleBtn.AnchorPoint = Vector2.new(1, 0)
+		toggleBtn.Position = UDim2.new(1, -10, 0, 10)
+		toggleBtn.Size = UDim2.fromOffset(56, 36)
+		toggleBtn.BackgroundColor3 = Theme.Colors.Background
+		toggleBtn.BackgroundTransparency = 0.15
+		toggleBtn.BorderSizePixel = 0
+		toggleBtn.Font = Theme.Typography.HeadingFont
+		toggleBtn.TextSize = 12
+		toggleBtn.TextColor3 = Theme.Colors.Accent
+		toggleBtn.Text = "DEV"
+		toggleBtn.Parent = gui
 
-	controllerTrove:Connect(benchBtn.Activated, function()
-		task.spawn(function()
-			PerfController.runBenchmark()
+		local toggleCorner = Instance.new("UICorner")
+		toggleCorner.CornerRadius = Theme.Radii.Medium
+		toggleCorner.Parent = toggleBtn
+
+		local toggleStroke = Instance.new("UIStroke")
+		toggleStroke.Color = Theme.Colors.Accent
+		toggleStroke.Thickness = 1.2
+		toggleStroke.Parent = toggleBtn
+
+		controllerTrove:Connect(toggleBtn.Activated, function()
+			PerfController.setHudVisible(not hudVisible)
 		end)
-	end)
 
-	local body = Instance.new("TextLabel")
-	body.Name = "MetricsText"
-	body.Position = UDim2.fromOffset(0, 26)
-	body.Size = UDim2.new(1, 0, 1, -46)
-	body.BackgroundTransparency = 1
-	body.Font = Theme.Typography.MonoFont
-	body.TextSize = 11
-	body.TextColor3 = Theme.Colors.TextPrimary
-	body.TextXAlignment = Enum.TextXAlignment.Left
-	body.TextYAlignment = Enum.TextYAlignment.Top
-	body.TextWrapped = false
-	body.Text = "Sampling..."
-	body.Parent = frame
-	hudTextLabel = body
+		-- Collapsible phone-width Dev Drawer card
+		local frame = Instance.new("Frame")
+		frame.Name = "PerfHudCard"
+		frame.AnchorPoint = Vector2.new(1, 0)
+		frame.Position = UDim2.new(1, -10, 0, 52)
+		frame.Size = UDim2.fromOffset(316, 224)
+		frame.BackgroundColor3 = Theme.Colors.Background
+		frame.BackgroundTransparency = 0.12
+		frame.BorderSizePixel = 0
+		frame.Visible = false
+		frame.Parent = gui
+		hudCard = frame
 
-	local status = Instance.new("TextLabel")
-	status.Name = "StatusText"
-	status.AnchorPoint = Vector2.new(0, 1)
-	status.Position = UDim2.fromScale(0, 1)
-	status.Size = UDim2.new(1, 0, 0, 16)
-	status.BackgroundTransparency = 1
-	status.Font = Theme.Typography.BodyFont
-	status.TextSize = 10
-	status.TextColor3 = Theme.Colors.TextSecondary
-	status.TextXAlignment = Enum.TextXAlignment.Left
-	status.Text = "Ready (press F4 to hide)"
-	status.Parent = frame
-	hudStatusLabel = status
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = Theme.Radii.Medium
+		corner.Parent = frame
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Theme.Colors.Border
+		stroke.Thickness = 1.2
+		stroke.Parent = frame
+
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 8)
+		pad.PaddingBottom = UDim.new(0, 8)
+		pad.PaddingLeft = UDim.new(0, 10)
+		pad.PaddingRight = UDim.new(0, 10)
+		pad.Parent = frame
+
+		local header = Instance.new("TextLabel")
+		header.Name = "Title"
+		header.Size = UDim2.new(1, 0, 0, 18)
+		header.BackgroundTransparency = 1
+		header.Font = Theme.Typography.HeadingFont
+		header.TextSize = 12
+		header.TextColor3 = Theme.Colors.Accent
+		header.TextXAlignment = Enum.TextXAlignment.Left
+		header.Text = "MOBILE DEV HUD"
+		header.Parent = frame
+
+		local actionsRow = Instance.new("Frame")
+		actionsRow.Name = "ActionsRow"
+		actionsRow.Position = UDim2.fromOffset(0, 22)
+		actionsRow.Size = UDim2.new(1, 0, 0, 36)
+		actionsRow.BackgroundTransparency = 1
+		actionsRow.Parent = frame
+
+		local rowLayout = Instance.new("UIListLayout")
+		rowLayout.FillDirection = Enum.FillDirection.Horizontal
+		rowLayout.Padding = UDim.new(0, 8)
+		rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		rowLayout.Parent = actionsRow
+
+		makeActionButton(
+			actionsRow,
+			"ConsoleButton",
+			"Console",
+			Theme.Colors.SurfaceHover,
+			function()
+				toggleDevConsole()
+			end
+		)
+		makeActionButton(
+			actionsRow,
+			"RunBenchButton",
+			"Bench",
+			Theme.Colors.SurfaceHover,
+			function()
+				task.spawn(function()
+					PerfController.runBenchmark()
+				end)
+			end
+		)
+		makeActionButton(
+			actionsRow,
+			"NextStationButton",
+			"Next Stn",
+			Theme.Colors.SurfaceHover,
+			function()
+				teleportNextStation()
+			end
+		)
+
+		local body = Instance.new("TextLabel")
+		body.Name = "MetricsText"
+		body.Position = UDim2.fromOffset(0, 64)
+		body.Size = UDim2.new(1, 0, 1, -84)
+		body.BackgroundTransparency = 1
+		body.Font = Theme.Typography.MonoFont
+		body.TextSize = 11
+		body.TextColor3 = Theme.Colors.TextPrimary
+		body.TextXAlignment = Enum.TextXAlignment.Left
+		body.TextYAlignment = Enum.TextYAlignment.Top
+		body.TextWrapped = true
+		body.Text = "Sampling..."
+		body.Parent = frame
+		hudTextLabel = body
+
+		local status = Instance.new("TextLabel")
+		status.Name = "StatusText"
+		status.AnchorPoint = Vector2.new(0, 1)
+		status.Position = UDim2.fromScale(0, 1)
+		status.Size = UDim2.new(1, 0, 0, 16)
+		status.BackgroundTransparency = 1
+		status.Font = Theme.Typography.BodyFont
+		status.TextSize = 10
+		status.TextColor3 = Theme.Colors.TextSecondary
+		status.TextXAlignment = Enum.TextXAlignment.Left
+		status.Text = "Ready (tap DEV or F4 to hide)"
+		status.Parent = frame
+		hudStatusLabel = status
+	end
 end
 
 function PerfController.setHudVisible(visible: boolean): ()
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		hudVisible = visible
-		if hudGui then
-			hudGui.Enabled = visible
+		if hudCard then
+			hudCard.Visible = visible
 		end
 		if visible then
 			PerfMonitor.setRecording(true)
@@ -931,7 +1036,7 @@ local function stepHud(dt: number): ()
 		topStr = string.format("%s %.2fms", scopes[1].name, scopes[1].stats.p95)
 	end
 
-	local focusLabel = if isWindowFocused then "Focused" else "Unfocused"
+	local tierLabel = getDefaultQualityTier()
 	local extraLine = if registeredHooks.getExtraSummary
 		then "\n" .. registeredHooks.getExtraSummary()
 		else ""
@@ -940,8 +1045,8 @@ local function stepHud(dt: number): ()
 		"FPS: %.1f (1%%: %.1f) | %s | %s\nFrame: p50=%.1f p95=%.1f jit=%.1f ms\nGPU/CPU: %s / %s ms\nDrawcalls: Scene=%s Shadow=%s\nLights here: %d (Shad=%d)\nMem: %s MB | Top: %s%s",
 		fpsAvg,
 		fpsLow,
+		tierLabel,
 		getGraphicsQualityName(),
-		focusLabel,
 		stats.p50,
 		stats.p95,
 		stats.stddev,
@@ -972,7 +1077,7 @@ local function bindPerfRemote(remote: RemoteEvent): ()
 end
 
 function PerfController.Init(_registry: { [string]: any }?): ()
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		if initialized then
 			return
 		end
@@ -983,7 +1088,7 @@ function PerfController.Init(_registry: { [string]: any }?): ()
 end
 
 function PerfController.Start(): ()
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		if started then
 			return
 		end
@@ -1017,10 +1122,6 @@ function PerfController.Start(): ()
 			end)
 		end
 	end
-end
-
-if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
-	return StudioBridge.expose("PerfController", PerfController)
 end
 
 return PerfController

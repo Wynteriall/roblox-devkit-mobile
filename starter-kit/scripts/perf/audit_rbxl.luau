@@ -1,5 +1,5 @@
 --!strict
--- Offline Lune World Audit runner for checkpoint .rbxl/.rbxm snapshots.
+-- Offline Lune World Audit runner for compiled .rbxl/.rbxm snapshots.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -28,6 +28,7 @@ if #process.args > 0 then
 	end
 else
 	collectSnapshots(".", targets)
+	collectSnapshots("build", targets)
 	collectSnapshots("snapshots", targets)
 end
 table.sort(targets)

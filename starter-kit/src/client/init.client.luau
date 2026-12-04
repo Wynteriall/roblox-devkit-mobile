@@ -1,18 +1,11 @@
 --!strict
 
-local RunService = game:GetService("RunService")
-
-local StudioBridge = require("@shared/Devkit/StudioBridge")
-if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
-	StudioBridge.markLiveVm()
-end
-
 local PerfController = require("@self/Devkit/PerfController")
 
 -- Register game-specific Controllers from ./Controllers/ here in startup order.
 local modules: { { name: string, mod: any } } = {}
 
-if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+if __DEV_BUILD__ ~= false then
 	table.insert(modules, { name = "PerfController", mod = PerfController })
 end
 

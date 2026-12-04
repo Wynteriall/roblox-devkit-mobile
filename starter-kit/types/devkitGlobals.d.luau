@@ -1,1 +1,1 @@
-declare __STUDIO_DEV__: boolean?
+declare __DEV_BUILD__: boolean?

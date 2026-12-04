@@ -1,4 +1,4 @@
-# Creator ID is injected automatically by scripts/new-mvp.ps1
+# Creator ID is injected automatically by scripts/new-mvp.sh
 [creator]
 type = "user"
 id = 0

@@ -16,13 +16,13 @@ Before adding new dependencies or custom systems, evaluate in order:
 - Every Service (`src/server/Services/`) and Controller (`src/client/Controllers/`) exports `Init(registry)` and `Start()`.
 - Call `debug.setmemorycategory(moduleName)` inside `Init()`.
 - Track connections, instances, and tasks with `Trove` so teardown is deterministic.
-- Wrap all Studio-only hooks (`StudioBridge.expose`, `PerfService`, `PerfController`, `UiStoryMounter`, debug triggers) with `if __STUDIO_DEV__ ~= false and RunService:IsStudio() then` (enforced automatically by `scripts/verify.ps1`).
+- Wrap all dev-only harnesses (`PerfService`, `PerfController`, debug triggers) with `if __DEV_BUILD__ ~= false then` (and `DevAccess.isAuthorizedPlayer(player)` for live test-place remotes). Never use bare `if __DEV_BUILD__ then` or `RunService:IsStudio()` for phone-tested dev tools.
 
-## 3. UI & Vide 0.4.1 Seams
+## 3. Mobile-First UI & Vide 0.4.1 Seams
 
 - Pull colors, typography, radii, and spacing from `src/shared/Devkit/Theme.luau` rather than inline magic numbers.
-- Enforce `ScreenInsets.CoreUISafeInsets`, flexbox layouts (`UIListLayout` + `UIFlexItem`), root viewport `UIScale`, and `>= 48x48` logical-pixel touch targets.
-- Pair each HUD component with a companion `*.story.luau` **UI Story** compatible with UI Labs and `UiStoryMounter`.
+- Enforce `ScreenInsets.CoreUISafeInsets`, flexbox layouts (`UIListLayout` + `UIFlexItem`), root viewport `UIScale`, and `>= 48x48` logical-pixel touch targets (`Theme.Touch.MinTargetPx`).
+- Keep interactive controls inside phone thumb zones and avoid hover-only or keyboard-only interactions.
 - Never nest `CanvasGroup`s; keep `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` and sizes static.
 
 ## 4. Performance Hygiene

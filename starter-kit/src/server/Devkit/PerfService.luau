@@ -6,9 +6,9 @@ local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 
 local Trove = require("@packages/Trove")
+local DevAccess = require("@shared/Devkit/DevAccess")
 local PerfBudget = require("@shared/Devkit/PerfBudget")
 local PerfMonitor = require("@shared/Devkit/PerfMonitor")
-local StudioBridge = require("@shared/Devkit/StudioBridge")
 
 export type ServerScopeSummary = {
 	name: string,
@@ -94,7 +94,7 @@ local function resolveStationSpec(stationId: string): PerfBudget.BenchmarkStatio
 	if staticSpec then
 		return staticSpec
 	end
-	for _, desc in ipairs(workspace:GetDescendants()) do -- perf-ignore: Studio benchmark scan
+	for _, desc in ipairs(workspace:GetDescendants()) do -- perf-ignore: dev benchmark scan
 		if
 			desc:IsA("BasePart")
 			and desc:GetAttribute(PerfBudget.BENCHMARK_STATION_ATTR) == true
@@ -146,7 +146,7 @@ local function teleportPlayerToStation(player: Player, stationId: string): boole
 end
 
 function PerfService.startSampling(stationId: string): ()
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		if sampleConn then
 			sampleConn:Disconnect()
 			sampleConn = nil
@@ -233,7 +233,7 @@ function PerfService.startSampling(stationId: string): ()
 end
 
 function PerfService.stopSampling(): ServerSampleReport?
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		samplingActive = false
 		if sampleConn then
 			sampleConn:Disconnect()
@@ -275,7 +275,7 @@ function PerfService.stopSampling(): ServerSampleReport?
 end
 
 function PerfService.teleportFirstPlayerToStation(stationId: string): boolean
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		local firstPlayer = Players:GetPlayers()[1]
 		if not firstPlayer then
 			return false
@@ -286,6 +286,9 @@ function PerfService.teleportFirstPlayerToStation(stationId: string): boolean
 end
 
 local function onServerEvent(player: Player, action: any, arg1: any): ()
+	if not DevAccess.isAuthorizedPlayer(player) then
+		return
+	end
 	if type(action) ~= "string" then
 		return
 	end
@@ -306,7 +309,7 @@ local function onServerEvent(player: Player, action: any, arg1: any): ()
 end
 
 function PerfService.Init(_registry: { [string]: any }?): ()
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		if initialized then
 			return
 		end
@@ -332,17 +335,13 @@ function PerfService.Init(_registry: { [string]: any }?): ()
 end
 
 function PerfService.Start(): ()
-	if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+	if __DEV_BUILD__ ~= false then
 		if started or not perfRemote then
 			return
 		end
 		started = true
 		serviceTrove:Connect(perfRemote.OnServerEvent, onServerEvent)
 	end
-end
-
-if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
-	return StudioBridge.expose("PerfService", PerfService)
 end
 
 return PerfService

@@ -1,4 +1,4 @@
 name: devkit
 globals:
-  __STUDIO_DEV__:
+  __DEV_BUILD__:
     property: read-only

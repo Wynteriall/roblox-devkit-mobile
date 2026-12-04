@@ -18,12 +18,6 @@ type ScopeBuffer = {
 
 local MAX_SAMPLES = 600
 
-local hasGame, runServiceResult = pcall(function()
-	return game:GetService("RunService")
-end)
-local runService: RunService? = if hasGame then runServiceResult else nil
-local isStudioOrHeadless = runService == nil or runService:IsStudio()
-
 local hasDebugProfile = type(debug) == "table"
 	and type(debug.profilebegin) == "function"
 	and type(debug.profileend) == "function"
@@ -51,12 +45,12 @@ local function getOrCreateBuffer(name: string): ScopeBuffer
 	return created
 end
 
-function PerfMonitor.isStudioCapable(): boolean
-	return __STUDIO_DEV__ ~= false and isStudioOrHeadless
+function PerfMonitor.isDevEnabled(): boolean
+	return __DEV_BUILD__ ~= false
 end
 
 function PerfMonitor.setRecording(enabled: boolean): ()
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		recordingEnabled = enabled
 		return
 	end
@@ -64,14 +58,14 @@ function PerfMonitor.setRecording(enabled: boolean): ()
 end
 
 function PerfMonitor.isRecording(): boolean
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		return recordingEnabled
 	end
 	return false
 end
 
 function PerfMonitor.reset(): ()
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		for _, name in ipairs(scopeOrder) do
 			local buf = buffersByName[name]
 			if buf then
@@ -86,7 +80,7 @@ function PerfMonitor.reset(): ()
 end
 
 function PerfMonitor.beginScope(name: string): ()
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		if hasDebugProfile then
 			debug.profilebegin(name)
 		end
@@ -99,7 +93,7 @@ function PerfMonitor.beginScope(name: string): ()
 end
 
 function PerfMonitor.endScope(name: string): ()
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		if recordingEnabled then
 			local buf = buffersByName[name]
 			if buf and buf.activeStart ~= nil then
@@ -120,7 +114,7 @@ function PerfMonitor.endScope(name: string): ()
 end
 
 function PerfMonitor.recordSampleMs(name: string, elapsedMs: number): ()
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		if not recordingEnabled then
 			return
 		end
@@ -135,7 +129,7 @@ function PerfMonitor.recordSampleMs(name: string, elapsedMs: number): ()
 end
 
 function PerfMonitor.scope<T>(name: string, fn: () -> T): T
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		PerfMonitor.beginScope(name)
 		local result = fn()
 		PerfMonitor.endScope(name)
@@ -145,7 +139,7 @@ function PerfMonitor.scope<T>(name: string, fn: () -> T): T
 end
 
 function PerfMonitor.wrapNoArg(name: string, fn: () -> ()): () -> ()
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		return function()
 			PerfMonitor.beginScope(name)
 			fn()
@@ -156,7 +150,7 @@ function PerfMonitor.wrapNoArg(name: string, fn: () -> ()): () -> ()
 end
 
 function PerfMonitor.wrapDt(name: string, fn: (number) -> ()): (number) -> ()
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		return function(dt: number)
 			PerfMonitor.beginScope(name)
 			fn(dt)
@@ -167,7 +161,7 @@ function PerfMonitor.wrapDt(name: string, fn: (number) -> ()): (number) -> ()
 end
 
 function PerfMonitor.getScopeReport(name: string): ScopeReport
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		local buf = buffersByName[name]
 		if buf and buf.count > 0 then
 			local copy = table.create(buf.count) :: { number }
@@ -190,7 +184,7 @@ end
 
 function PerfMonitor.getAllReports(): { ScopeReport }
 	local reports: { ScopeReport } = {}
-	if __STUDIO_DEV__ ~= false and isStudioOrHeadless then
+	if __DEV_BUILD__ ~= false then
 		for _, name in ipairs(scopeOrder) do
 			local rep = PerfMonitor.getScopeReport(name)
 			if rep.stats.count > 0 then

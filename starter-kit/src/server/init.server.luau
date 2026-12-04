@@ -1,12 +1,5 @@
 --!strict
 
-local RunService = game:GetService("RunService")
-
-local StudioBridge = require("@shared/Devkit/StudioBridge")
-if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
-	StudioBridge.markLiveVm()
-end
-
 local DataService = require("@self/Devkit/DataService")
 local PerfService = require("@self/Devkit/PerfService")
 
@@ -15,7 +8,7 @@ local modules: { { name: string, mod: any } } = {
 	{ name = "DataService", mod = DataService },
 }
 
-if __STUDIO_DEV__ ~= false and RunService:IsStudio() then
+if __DEV_BUILD__ ~= false then
 	table.insert(modules, { name = "PerfService", mod = PerfService })
 end
 

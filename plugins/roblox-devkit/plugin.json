@@ -1,12 +1,12 @@
 {
   "name": "roblox-devkit",
-  "displayName": "Roblox Devkit",
-  "description": "Lean Core Roblox development plugin: owns Studio and Blender MCP Connectors, enforces Rojo-vs-Studio boundaries and $0 safety guardrails, and bundles core Luau, world-building, and perf QA skills plus a disk-only Luau worker.",
-  "version": "0.1.0",
+  "displayName": "Roblox Devkit (Mobile Cloud)",
+  "description": "Studio-free, phone-first Roblox development plugin: enforces $0 safety guardrails, Git-owned worlds, Linux Rokit verification, and Roblox Open Cloud deploy + test workflows.",
+  "version": "0.2.0",
   "author": "Ivan",
   "suggestedPrompts": [
-    "Implement a strict Luau feature under src/ and verify it with scripts/verify.ps1 plus a batched Studio playtest",
-    "Build and sanitize a Blender Modular Kit piece into a Layout Spec and Studio Workspace",
-    "Run the 4-tier World Audit and dual-quality Benchmark Station QA check"
+    "Implement a strict Luau feature under src/, run verify.sh, and deploy to our Private Test Place",
+    "Update LayoutSpec.luau or generate a headless Blender prop with a PNG contact sheet before Open Cloud upload",
+    "Run offline WorldAuditCore checks and Open Cloud server smoke tests before phone playtesting"
   ]
 }

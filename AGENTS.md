@@ -1,19 +1,17 @@
-# Roblox Devkit — Agent Instructions
+# Roblox Devkit (Mobile Cloud) — Agent Instructions
 
 ## Wayfinding & Guardrails
 
-- **Live roots**: Devkit Plugin lives in `plugins/roblox-devkit/`, Starter Kit template in `starter-kit/`, and setup/scaffolder scripts in `scripts/`.
-- **Canonical architecture**: Read [docs/architecture/environment-spec.md](docs/architecture/environment-spec.md) for architectural decisions and deferred backlog; vocabulary lives in [GLOSSARY.md](GLOSSARY.md) and ADRs in `docs/adr/`. Consult [docs/phase1-verification-log.md](docs/phase1-verification-log.md) only for raw Phase 1 empirical measurements.
-- **Verification**: Run `powershell -ExecutionPolicy Bypass -File scripts/check-repo.ps1` after any repo edit, and `powershell -ExecutionPolicy Bypass -File scripts/test-starter-kit.ps1` after editing `starter-kit/` or `scripts/new-mvp.ps1`.
+- **Live roots**: Devkit Plugin lives in `plugins/roblox-devkit/`, Starter Kit template in `starter-kit/`, and Linux setup/scaffolder scripts in `scripts/`.
+- **Canonical architecture**: Read [docs/architecture/environment-spec.md](docs/architecture/environment-spec.md) for the Studio-free mobile cloud architecture; vocabulary lives in [GLOSSARY.md](GLOSSARY.md) and ADRs in `docs/adr/` (see [ADR 0008](docs/adr/0008-studio-free-cloud-and-phone-first-workflow.md)).
+- **Verification**: Run `bash scripts/check-repo.sh` after any repo edit, and `bash scripts/test-starter-kit.sh` after editing `starter-kit/` or `scripts/new-mvp.sh`.
 
 ## Standing Constraints
 
-- **Platform**: Roblox only.
-- **Budget**: Strictly \$0 — free/open-source local tools, free Roblox Studio built-in capabilities/AI generators, free Roblox Open Cloud APIs, and scrubbed free Creator Store assets only.
+- **Platform**: Roblox only, **Studio-free & phone-first** (Antigravity Linux VM builds/tests/deploys via Roblox Open Cloud; the user directs and playtests on a phone).
+- **Budget**: Strictly \$0 — free/open-source Linux CLI tools, free Roblox Open Cloud APIs, and CC0/scrubbed assets only (hard ban on `.mp4`/`.mov` video uploads).
 - **Lean Kit Rule**: Build or install only kits, tools, skills, subagents, hooks, packages, and `Devkit/` modules needed by the active **1-Week MVP**; graduate extra pillars from shipped games.
-- **Operating Model**: Agent-first, human-sign-off (the user does not write Luau code; Antigravity executes code, maps, lighting, VFX, animation wiring, playtests, and perf audits autonomously while the user handles creative direction and visual sign-off).
-- **Shell (Windows PowerShell 5.1)**:
-  - Use native PowerShell 5.1 syntax (`;`, `$LASTEXITCODE`, `Join-Path`).
-  - Write UTF-8 **without BOM** (`[System.Text.UTF8Encoding]::new($false)`); keep `.ps1` files pure 7-bit ASCII.
-  - Pipe single-quoted here-strings (`@' ... '@ | node -` or `python -`) or run a script file instead of double-quoted `node -e` / `python -c`.
-  - Wrap native CLIs that write info to stderr (`wally`, `asphalt`) with `$ErrorActionPreference = 'Continue'` and explicit `$LASTEXITCODE` checks.
+- **Operating Model**: Agent-first, human-sign-off on phone (Antigravity executes code, declarative worlds, lighting, VFX, offline audits, Open Cloud server tests, and test-place deploys autonomously while the user handles creative direction and real-phone playtesting).
+- **Shell (Linux bash)**:
+  - Keep all scripts POSIX/bash (`set -euo pipefail`, LF line endings, UTF-8 without BOM).
+  - Never add Windows `.ps1` scripts or local Studio/Blender GUI MCP assumptions to this mobile repo.

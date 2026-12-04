@@ -1,0 +1,51 @@
+name: Verify & Deploy Test Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deploy target (test or prod)"
+        required: true
+        default: "test"
+        type: choice
+        options:
+          - test
+          - prod
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Rokit & Toolchain
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/.rokit/bin"
+          curl -fsSL "https://github.com/rojo-rbx/rokit/releases/download/v1.2.0/rokit-1.2.0-linux-x86_64.zip" -o /tmp/rokit.zip
+          unzip -qo /tmp/rokit.zip -d /tmp/rokit
+          chmod +x /tmp/rokit/rokit
+          /tmp/rokit/rokit self-install
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+      - name: Sync packages & verify
+        run: |
+          bash scripts/sync-packages.sh
+          bash scripts/verify.sh
+      - name: Build dev & release .rbxl
+        run: |
+          bash scripts/build-dev.sh
+          bash scripts/build-release.sh
+      - name: Publish to Roblox Open Cloud (when API key secret is configured)
+        if: github.event_name != 'pull_request' && env.ROBLOX_OPEN_CLOUD_API_KEY != ''
+        env:
+          ROBLOX_OPEN_CLOUD_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
+        run: |
+          TARGET="${{ github.event.inputs.target || 'test' }}"
+          node scripts/cloud/open-cloud.mjs publish --target "$TARGET" --skip-build

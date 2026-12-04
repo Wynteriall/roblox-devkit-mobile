@@ -1,6 +1,7 @@
 Packages/
 ServerPackages/
 dist/
+build/
 .tools/
 sourcemap.json
 roblox.yml

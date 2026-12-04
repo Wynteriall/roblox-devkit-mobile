@@ -1,39 +1,30 @@
 ---
 name: roblox-perf-qa
-description: 4-tier Roblox performance auditing and visual QA workflow. Use when running World Audits (WorldAuditCore), hot-loop scans, Benchmark Station dual-quality screen_capture diffs, PerfController sweeps, ScriptProfilerService profiling, or pre-ship Client video_capture and mobile budget checks.
+description: 3-tier Studio-free Roblox performance auditing and mobile QA workflow. Use when running offline WorldAuditCore (.rbxl/.rbxm), hot-loop scans, Open Cloud Luau Execution server tests, or phone-side Mobile Dev HUD benchmarks.
 ---
 
-# Roblox Perf & QA
+# Roblox Perf & QA (Mobile Cloud)
 
-Verify frame budgets, drawcall/lighting hygiene, and visual polish across all 4 QA tiers without sacrificing 60 FPS on desktop or mobile.
+Keep every 1-Week MVP smooth at **60 FPS on phones** across 3 Studio-free QA tiers.
 
-## 1. Tier 1 — Offline CLI Gate (`verify.ps1`, < 200 ms)
+## 1. Tier 1 — Offline Linux CLI Gate (`verify.sh`)
 
-1. Run `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1`.
-2. Verify `scripts/perf/audit_hotloops.luau` reports `0` uninstrumented hot loops across `src/{client,server,shared}` (every `RunService`/polling loop uses `PerfMonitor.wrapDt`/`scope` or `-- perf-ignore: <reason>`).
-3. When `.rbxl`/`.rbxm` checkpoint snapshots exist, confirm `scripts/perf/audit_rbxl.luau` passes `WorldAuditCore` checks.
+1. Run `bash scripts/verify.sh` (`< 2 s`).
+2. Confirm `scripts/perf/audit_hotloops.luau` reports `0` uninstrumented hot loops across `src/{client,server,shared}` (every `RunService`/polling loop uses `PerfMonitor.wrapDt`/`scope` or `-- perf-ignore: <reason>`).
+3. Build and audit compiled places (`bash scripts/build-dev.sh` and `bash scripts/build-release.sh` both execute `lune run scripts/perf/audit_rbxl.luau` automatically).
+4. See [perf-budgets-and-world-audit.md](./references/perf-budgets-and-world-audit.md) for Mobile vs PC thresholds.
 
-## 2. Tier 2 — Studio Edit World Audit & Dual-Quality Visual Diff
+## 2. Tier 2 — Open Cloud Headless Server Verification
 
-1. Stop any running playtest (`start_stop_play` with `is_start: false`).
-2. Run `scripts/perf/audit_world_studio.luau` via `Edit` `execute_luau` to inspect live cloud-persisted places and authoritative `MeshPart.CollisionFidelity` (see [perf-budgets-and-world-audit.md](./references/perf-budgets-and-world-audit.md)).
-3. At each **Benchmark Station** (`PerfBenchmarkStation`), capture matching `screen_capture` diffs with `settings().Rendering.EnableFRM = false` at `Enum.QualityLevel.Level16` (High PC) and `Enum.QualityLevel.Level04` (Low PC), then restore `EnableFRM = true`.
+1. After publishing a dev build (`node scripts/cloud/open-cloud.mjs publish --target test`), run:
+   `node scripts/cloud/open-cloud.mjs test-server`
+2. Verify `scripts/cloud/smoke_test.luau` (plus any custom MVP integration scripts) exits `PASS` with `0` errors on Roblox's real server runtime before asking the user to playtest.
 
-## 3. Tier 3 — Studio Playtest Sweep & Selective Motion Capture
+## 3. Tier 3 — Real-Phone Playtest & Mobile Dev HUD
 
-1. Start Play mode (`start_stop_play` with `is_start: true`).
-2. Trigger `PerfController.runBenchmark()` via `StudioBridge`, execute the game's `scripts/perf/qa_tour.luau` (`character_navigation`, `user_keyboard_input`, `user_mouse_input`), and run `ScriptProfilerService` if any `PerfMonitor` scope exceeds `1.0 ms` p95.
-3. Reserve `video_capture` (`datamodel_type: "Client"`) for animation, VFX, or light-cull transition checks; extract keyframes with `ffmpeg` and inspect via `read_file` (see [playtest-qa-and-visual-capture.md](./references/playtest-qa-and-visual-capture.md)).
-4. Confirm `get_console_output` has `0` errors and stop Play mode (`start_stop_play` with `is_start: false`).
-
-## 4. Tier 4 — Pre-Ship Sign-Off
-
-1. Run optional Open Cloud Luau Execution server soak tests (`open_cloud_invoke`, user-approved, server-only).
-2. Flag `backgroundThrottleDetected = true` runs (unfocused Windows 11 Studio throttles to ~15–17 FPS) for a quick focused-Studio `F4 -> Run Bench` and real low-end mobile device check before ship.
-
-## Studio `rbx-*` Skill Delegation
-
-Load Studio-native procedures via `get_roblox_skill`:
-- `rbx-perf-profiling` (MicroProfiler & Studio memory/CPU tooling)
-- `rbx-network-simulator` (Studio replication lag & packet loss simulation)
-- `rbx-device-simulator-lua` (Studio Device Emulator layout & touch target checks)
+1. Share the 1-tap Private Test Place link (`https://www.roblox.com/games/<testPlaceId>`) and a short test list (2–4 items).
+2. On their phone, the user taps the top-right **`DEV`** pill button (`DevkitMobileToggle`) to open the Mobile Dev HUD:
+   - **Console**: Toggles Roblox's Developer Console (`StarterGui:SetCore("DevConsoleVisible", ...)`) for instant client/server error checks.
+   - **Bench**: Runs `PerfController.runBenchmark()` using `"Mobile"` tier budgets automatically when `UserInputService.TouchEnabled`, printing the verdict summary to Console.
+   - **Next Stn**: Teleports across `LayoutSpec.BenchmarkStations` to inspect lighting, framing, and FPS.
+3. Before public launch, run `bash scripts/build-release.sh` (verifies `DevkitPerfHudGui` and `DevkitMobileToggle` are stripped) and get user approval for `publish --target prod`. See [playtest-qa-and-visual-capture.md](./references/playtest-qa-and-visual-capture.md).

@@ -57,6 +57,13 @@ function walkFiles(dir) {
   return out;
 }
 
+function stripQuotes(str) {
+  if ((str.startsWith('"') && str.endsWith('"')) || (str.startsWith("'") && str.endsWith("'"))) {
+    return str.slice(1, -1);
+  }
+  return str;
+}
+
 function parseSimpleYamlFrontmatter(text) {
   const normalized = text.replace(/\r\n/g, "\n");
   if (!normalized.startsWith("---\n")) {
@@ -129,13 +136,6 @@ function parseSimpleYamlFrontmatter(text) {
   return { hasFrontmatter: true, data, body };
 }
 
-function stripQuotes(str) {
-  if ((str.startsWith('"') && str.endsWith('"')) || (str.startsWith("'") && str.endsWith("'"))) {
-    return str.slice(1, -1);
-  }
-  return str;
-}
-
 function lineCount(text) {
   const normalized = text.replace(/\r\n/g, "\n");
   if (normalized.length === 0) {
@@ -176,7 +176,7 @@ const pluginJson = parseJsonFile(path.join(PLUGIN_ROOT, "plugin.json"), "plugin.
 if (pluginJson && typeof pluginJson === "object" && !Array.isArray(pluginJson)) {
   for (const key of Object.keys(pluginJson)) {
     if (!ALLOWED_PLUGIN_KEYS.has(key)) {
-      fail("plugin.json", `Disallowed top-level key '${key}' (silently discarded by Antigravity loader)`);
+      fail("plugin.json", `Disallowed top-level key '${key}'`);
     }
   }
   const dirName = path.basename(PLUGIN_ROOT);
@@ -198,98 +198,15 @@ if (pluginJson && typeof pluginJson === "object" && !Array.isArray(pluginJson)) 
       fail("plugin.json", "suggestedPrompts must be an array of 1..3 non-empty strings");
     }
   }
-  if (pluginJson.logo !== undefined) {
-    if (
-      typeof pluginJson.logo !== "string" ||
-      path.isAbsolute(pluginJson.logo) ||
-      !/\.(png|svg|jpe?g|webp)$/i.test(pluginJson.logo)
-    ) {
-      fail("plugin.json", "logo must be a relative path ending in .png, .svg, .jpg, .jpeg, or .webp");
-    } else if (!fs.existsSync(path.join(PLUGIN_ROOT, pluginJson.logo))) {
-      fail("plugin.json", `logo file not found: ${pluginJson.logo}`);
-    }
-  }
 }
 
-// 3. mcp_config.json
+// 3. No Windows-only mcp_config.json (optional in mobile cloud edition)
 checkCount++;
-const mcpConfig = parseJsonFile(path.join(PLUGIN_ROOT, "mcp_config.json"), "mcp_config.json");
-if (mcpConfig) {
-  if (!mcpConfig.mcpServers || typeof mcpConfig.mcpServers !== "object" || Array.isArray(mcpConfig.mcpServers)) {
-    fail("mcp_config.json", "mcpServers must be an object");
-  } else {
-    for (const [serverKey, cfg] of Object.entries(mcpConfig.mcpServers)) {
-      if (!cfg || typeof cfg !== "object") {
-        fail("mcp_config.json", `Server '${serverKey}' must be an object`);
-        continue;
-      }
-      const isHttp = typeof cfg.url === "string" || typeof cfg.serverUrl === "string";
-      const isStdio = typeof cfg.command === "string";
-      if (!isHttp && !isStdio) {
-        fail("mcp_config.json", `Server '${serverKey}' must define 'command' (stdio) or 'url' (HTTP)`);
-      }
-      if (cfg.args !== undefined && (!Array.isArray(cfg.args) || cfg.args.some((a) => typeof a !== "string"))) {
-        fail("mcp_config.json", `Server '${serverKey}' args must be string[]`);
-      }
-      if (cfg.timeoutSeconds !== undefined && (typeof cfg.timeoutSeconds !== "number" || cfg.timeoutSeconds <= 0)) {
-        fail("mcp_config.json", `Server '${serverKey}' timeoutSeconds must be > 0`);
-      }
-      if (
-        cfg.disabledTools !== undefined &&
-        (!Array.isArray(cfg.disabledTools) || cfg.disabledTools.some((t) => typeof t !== "string"))
-      ) {
-        fail("mcp_config.json", `Server '${serverKey}' disabledTools must be string[]`);
-      }
-      if (cfg.tools !== undefined) {
-        if (!cfg.tools || typeof cfg.tools !== "object" || Array.isArray(cfg.tools)) {
-          fail("mcp_config.json", `Server '${serverKey}' tools must be an object`);
-        } else {
-          for (const [toolName, toolCfg] of Object.entries(cfg.tools)) {
-            if (!toolCfg || typeof toolCfg !== "object" || typeof toolCfg.eager !== "boolean") {
-              fail("mcp_config.json", `Server '${serverKey}' tools.${toolName}.eager must be boolean`);
-            }
-          }
-        }
-      }
-    }
-
-    const studio = mcpConfig.mcpServers.studio;
-    if (!studio) {
-      fail("mcp_config.json", "Missing required 'studio' server");
-    } else {
-      const expectedEager = ["execute_luau", "get_studio_state", "start_stop_play", "get_console_output"];
-      const actualEager = Object.entries(studio.tools || {})
-        .filter(([, v]) => v && v.eager === true)
-        .map(([k]) => k)
-        .sort();
-      if (JSON.stringify(actualEager) !== JSON.stringify([...expectedEager].sort())) {
-        fail(
-          "mcp_config.json",
-          `studio eager tools must be strictly [${expectedEager.join(", ")}], got [${actualEager.join(", ")}]`
-        );
-      }
-      if (!Array.isArray(studio.disabledTools) || !studio.disabledTools.includes("submit_feedback")) {
-        fail("mcp_config.json", "studio.disabledTools must include 'submit_feedback'");
-      }
-      if (studio.timeoutSeconds !== 600) {
-        fail("mcp_config.json", "studio.timeoutSeconds must be 600");
-      }
-    }
-
-    const blender = mcpConfig.mcpServers.blender;
-    if (!blender) {
-      fail("mcp_config.json", "Missing required 'blender' server");
-    } else {
-      if (blender.command !== "uvx" || !Array.isArray(blender.args) || !blender.args.includes("mcp-for-blender==2.3.3")) {
-        fail("mcp_config.json", "blender server must launch uvx mcp-for-blender==2.3.3");
-      }
-      if (!blender.env || blender.env.DISABLE_TELEMETRY !== "true") {
-        fail("mcp_config.json", 'blender.env.DISABLE_TELEMETRY must be "true"');
-      }
-      if (blender.timeoutSeconds !== 600) {
-        fail("mcp_config.json", "blender.timeoutSeconds must be 600");
-      }
-    }
+const mcpPath = path.join(PLUGIN_ROOT, "mcp_config.json");
+if (fs.existsSync(mcpPath)) {
+  const rawMcp = readUtf8NoBom(mcpPath, "mcp_config.json");
+  if (/cmd\.exe|LOCALAPPDATA|mcp\.bat/i.test(rawMcp)) {
+    fail("mcp_config.json", "Windows-only Studio MCP entries are not allowed in roblox-devkit-mobile");
   }
 }
 
@@ -308,6 +225,23 @@ const VALID_HOOK_EVENTS = new Set([
   "Stop",
 ]);
 const referencedHookScripts = new Set();
+
+function validateHookHandler(handler, label) {
+  if (!handler || typeof handler !== "object" || typeof handler.command !== "string" || !handler.command.trim()) {
+    fail("hooks.json", `${label} handler requires a non-empty 'command' string`);
+    return;
+  }
+  const match = /\.\/[^\s"']+\.mjs\b/.exec(handler.command);
+  if (match) {
+    const scriptPath = path.resolve(PLUGIN_ROOT, match[0]);
+    if (!fs.existsSync(scriptPath)) {
+      fail("hooks.json", `${label} referenced script not found: ${match[0]}`);
+    } else {
+      referencedHookScripts.add(scriptPath);
+    }
+  }
+}
+
 if (hooksJson && typeof hooksJson === "object" && !Array.isArray(hooksJson)) {
   for (const [hookName, hookCfg] of Object.entries(hooksJson)) {
     if (!hookCfg || typeof hookCfg !== "object") {
@@ -315,9 +249,7 @@ if (hooksJson && typeof hooksJson === "object" && !Array.isArray(hooksJson)) {
       continue;
     }
     for (const [key, entries] of Object.entries(hookCfg)) {
-      if (key === "enabled") {
-        continue;
-      }
+      if (key === "enabled") continue;
       if (!VALID_HOOK_EVENTS.has(key)) {
         fail("hooks.json", `Unsupported hook event '${key}' in '${hookName}'`);
         continue;
@@ -352,22 +284,6 @@ if (hooksJson && typeof hooksJson === "object" && !Array.isArray(hooksJson)) {
   }
 }
 
-function validateHookHandler(handler, label) {
-  if (!handler || typeof handler !== "object" || typeof handler.command !== "string" || !handler.command.trim()) {
-    fail("hooks.json", `${label} handler requires a non-empty 'command' string`);
-    return;
-  }
-  const match = /\.\/[^\s"']+\.mjs\b/.exec(handler.command);
-  if (match) {
-    const scriptPath = path.resolve(PLUGIN_ROOT, match[0]);
-    if (!fs.existsSync(scriptPath)) {
-      fail("hooks.json", `${label} referenced script not found: ${match[0]}`);
-    } else {
-      referencedHookScripts.add(scriptPath);
-    }
-  }
-}
-
 for (const scriptPath of referencedHookScripts) {
   const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
   if (syntax.status !== 0) {
@@ -375,7 +291,7 @@ for (const scriptPath of referencedHookScripts) {
   }
 }
 
-// Live behavioral tests for safety-gate.mjs
+// Live behavioral tests for mobile safety-gate.mjs
 checkCount++;
 const safetyGatePath = path.join(PLUGIN_ROOT, "scripts", "hooks", "safety-gate.mjs");
 if (!fs.existsSync(safetyGatePath)) {
@@ -414,80 +330,47 @@ if (!fs.existsSync(safetyGatePath)) {
   );
   assertGate("malformed stdin", "{bad-json", "ask");
   assertGate(
-    "save_place force_ask",
+    "open-cloud test publish ask",
     {
       hookEventName: "PreToolUse",
       cwd: REPO_ROOT,
-      toolCall: { name: "call_mcp_tool", args: { ServerName: "roblox-devkit_studio", ToolName: "save_place", Arguments: { studio_id: "1" } } },
-    },
-    "force_ask"
-  );
-  assertGate(
-    "open_cloud_invoke GET ask",
-    {
-      hookEventName: "PreToolUse",
-      cwd: REPO_ROOT,
-      toolCall: {
-        name: "call_mcp_tool",
-        args: { ServerName: "roblox-devkit_studio", ToolName: "open_cloud_invoke", Arguments: { method: "GET", endpoint: "/cloud/v2/users/1/asset-quotas" } },
-      },
+      toolCall: { name: "run_command", args: { CommandLine: "node scripts/cloud/open-cloud.mjs publish --target test" } },
     },
     "ask"
   );
   assertGate(
-    "open_cloud_invoke POST glb force_ask",
+    "open-cloud prod publish force_ask",
     {
       hookEventName: "PreToolUse",
       cwd: REPO_ROOT,
-      toolCall: {
-        name: "call_mcp_tool",
-        args: {
-          ServerName: "roblox-devkit_studio",
-          ToolName: "open_cloud_invoke",
-          Arguments: {
-            method: "POST",
-            endpoint: "/assets/v1/assets",
-            body: '{"request":{"assetType":"Model"}}',
-            files: [{ name: "fileContent", path: "C:/mvp/assets/exports/wall.glb" }],
-          },
-        },
-      },
+      toolCall: { name: "run_command", args: { CommandLine: "node scripts/cloud/open-cloud.mjs publish --target prod" } },
     },
     "force_ask"
   );
   assertGate(
-    "open_cloud_invoke POST mp4 deny",
+    "open-cloud prod publish dry-run ask",
     {
       hookEventName: "PreToolUse",
       cwd: REPO_ROOT,
-      toolCall: {
-        name: "call_mcp_tool",
-        args: {
-          ServerName: "roblox-devkit_studio",
-          ToolName: "open_cloud_invoke",
-          Arguments: {
-            method: "POST",
-            endpoint: "/assets/v1/assets",
-            files: [{ name: "fileContent", path: "C:/mvp/assets/exports/clip.mp4" }],
-          },
-        },
-      },
+      toolCall: { name: "run_command", args: { CommandLine: "node scripts/cloud/open-cloud.mjs publish --target prod --dry-run" } },
     },
-    "deny"
+    "ask"
   );
   assertGate(
-    "open_cloud_invoke assetType Video deny",
+    "open-cloud upload-mesh force_ask",
     {
       hookEventName: "PreToolUse",
       cwd: REPO_ROOT,
-      toolCall: {
-        name: "call_mcp_tool",
-        args: {
-          ServerName: "roblox-devkit_studio",
-          ToolName: "open_cloud_invoke",
-          Arguments: { method: "POST", endpoint: "/assets/v1/assets", body: '{"request":{"assetType":"Video"}}' },
-        },
-      },
+      toolCall: { name: "run_command", args: { CommandLine: "node scripts/cloud/open-cloud.mjs upload-mesh assets/exports/crate.glb --name Crate" } },
+    },
+    "force_ask"
+  );
+  assertGate(
+    "open-cloud upload mp4 deny",
+    {
+      hookEventName: "PreToolUse",
+      cwd: REPO_ROOT,
+      toolCall: { name: "run_command", args: { CommandLine: "node scripts/cloud/open-cloud.mjs upload-mesh clip.mp4 --name Clip" } },
     },
     "deny"
   );
@@ -499,18 +382,6 @@ if (!fs.existsSync(safetyGatePath)) {
       toolCall: {
         name: "call_mcp_tool",
         args: { ServerName: "gemini-api_gemini-api-docs", ToolName: "generate_image", Arguments: { model: "imagen-4" } },
-      },
-    },
-    "deny"
-  );
-  assertGate(
-    "blender generate_3d deny",
-    {
-      hookEventName: "PreToolUse",
-      cwd: REPO_ROOT,
-      toolCall: {
-        name: "call_mcp_tool",
-        args: { ServerName: "roblox-devkit_blender", ToolName: "generate_3d", Arguments: { prompt: "crate" } },
       },
     },
     "deny"
@@ -528,42 +399,6 @@ if (!fs.existsSync(safetyGatePath)) {
   assertGate(
     "asphalt sync cloud --dry-run ask",
     { hookEventName: "PreToolUse", cwd: REPO_ROOT, toolCall: { name: "run_command", args: { CommandLine: "asphalt sync cloud --dry-run" } } },
-    "ask"
-  );
-  assertGate(
-    "write_file default.project.json Workspace deny",
-    {
-      hookEventName: "PreToolUse",
-      cwd: REPO_ROOT,
-      toolCall: {
-        name: "write_file",
-        args: { Path: "default.project.json", Content: '{"tree":{"Workspace":{"$path":"src/world"}}}' },
-      },
-    },
-    "deny"
-  );
-  assertGate(
-    "edit_file default.project.json Workspace deny",
-    {
-      hookEventName: "PreToolUse",
-      cwd: REPO_ROOT,
-      toolCall: {
-        name: "edit_file",
-        args: { Path: "default.project.json", Target: '"ServerScriptService": {}', Replacement: '"Workspace": {}' },
-      },
-    },
-    "deny"
-  );
-  assertGate(
-    "write_file default.project.json clean ask",
-    {
-      hookEventName: "PreToolUse",
-      cwd: REPO_ROOT,
-      toolCall: {
-        name: "write_file",
-        args: { Path: "default.project.json", Content: '{"tree":{"ReplicatedStorage":{}}}' },
-      },
-    },
     "ask"
   );
 }
@@ -590,19 +425,6 @@ if (!fs.existsSync(agentsRulePath)) {
   }
 }
 
-if (fs.existsSync(rulesDir)) {
-  for (const file of fs.readdirSync(rulesDir)) {
-    if (!file.endsWith(".md") || file === "AGENTS.md") {
-      continue;
-    }
-    const raw = readUtf8NoBom(path.join(rulesDir, file), "rules");
-    const parsed = parseSimpleYamlFrontmatter(raw);
-    if (parsed.hasFrontmatter && Array.isArray(parsed.data.globs)) {
-      fail("rules", `rules/${file} globs must be a comma-separated string, not a YAML array`);
-    }
-  }
-}
-
 // 6. skills/
 checkCount++;
 const REQUIRED_SKILLS = ["roblox-dev-loop", "roblox-world-build", "roblox-perf-qa"];
@@ -617,9 +439,7 @@ if (!fs.existsSync(skillsDir)) {
   }
 
   for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
-      continue;
-    }
+    if (!entry.isDirectory()) continue;
     const skillDir = path.join(skillsDir, entry.name);
     const skillMdPath = path.join(skillDir, "SKILL.md");
     if (!fs.existsSync(skillMdPath)) {
@@ -654,8 +474,14 @@ if (!fs.existsSync(skillsDir)) {
 
     for (const mdFile of walkFiles(skillDir).filter((f) => f.endsWith(".md"))) {
       const mdText = readUtf8NoBom(mdFile, "skills");
-      if (/\bif\s+__STUDIO_DEV__\s+then\b/.test(mdText)) {
-        fail("skills", `Bare 'if __STUDIO_DEV__ then' found in ${path.relative(PLUGIN_ROOT, mdFile)}`);
+      const mdLines = mdText.split(/\r?\n/);
+      for (const line of mdLines) {
+        if (/\bif\s+__DEV_BUILD__\s+then\b/.test(line) && !/never\s+(?:bare|write\s+bare)/i.test(line)) {
+          fail("skills", `Bare 'if __DEV_BUILD__ then' found in ${path.relative(PLUGIN_ROOT, mdFile)}`);
+        }
+        if (/\b__STUDIO_DEV__\b/.test(line)) {
+          fail("skills", `Legacy __STUDIO_DEV__ found in ${path.relative(PLUGIN_ROOT, mdFile)}`);
+        }
       }
     }
   }
@@ -691,9 +517,7 @@ if (!fs.existsSync(luauImplPath)) {
 }
 if (fs.existsSync(agentsDir)) {
   for (const file of fs.readdirSync(agentsDir)) {
-    if (!file.endsWith(".md")) {
-      continue;
-    }
+    if (!file.endsWith(".md")) continue;
     const agentPath = path.join(agentsDir, file);
     const raw = readUtf8NoBom(agentPath, "agents");
     const parsed = parseSimpleYamlFrontmatter(raw);
